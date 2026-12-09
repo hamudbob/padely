@@ -1178,11 +1178,12 @@ export default function HostLivePage() {
     }
   }
 
-  async function handleMarkLeft(playerId: string) {
+  async function handleMarkLeftMany(playerIds: string[]) {
     setManageError(null);
     try {
-      await markPlayerLeft(playerId);
+      for (const id of playerIds) await markPlayerLeft(id);
       load();
+      if (sessionId) setRedrawPreview(await previewRedrawRemaining(sessionId).catch(() => null));
     } catch (err) {
       setManageError(withFallback(err, "Could not update player."));
     }
@@ -1247,11 +1248,12 @@ export default function HostLivePage() {
     }
   }
 
-  async function handleRestorePlayer(playerId: string) {
+  async function handleRestorePlayers(playerIds: string[]) {
     setManageError(null);
     try {
-      await restorePlayer(playerId);
+      for (const id of playerIds) await restorePlayer(id);
       load();
+      if (sessionId) setRedrawPreview(await previewRedrawRemaining(sessionId).catch(() => null));
     } catch (err) {
       setManageError(withFallback(err, "Could not update player."));
     }
@@ -2341,31 +2343,55 @@ export default function HostLivePage() {
                 made hosts hesitate to use it on the person they were waiting
                 for, which is exactly the case it's best at. So the label
                 follows whether they have actually been on court. */}
+            {/* Fixed Partner lists PAIRS. A pair only ever plays together, so
+                marking one half as left took nobody off court: the draw still
+                had the pair. One row per pair, and the action covers both. */}
             <div className="space-y-2">
-              {snapshot.roster.map((p) => {
-                const neverPlayed = p.matchesPlayed === 0;
-                return (
-                  <div key={p.id} className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-3 py-2">
-                    <span className="text-sm font-semibold text-ink truncate">
-                      {p.name}
-                      {p.status === "left" && (
-                        <span className="ml-1.5 text-[10px] font-semibold rounded-full px-1.5 py-0.5 bg-surface-2 text-warm-gray border border-line">
-                          {neverPlayed ? "NOT HERE" : "LEFT"}
-                        </span>
+              {(() => {
+                const byId = new Map(snapshot.roster.map((p) => [p.id, p]));
+                const seen = new Set<string>();
+                const rows: { key: string; label: string; members: typeof snapshot.roster }[] = [];
+                for (const p of snapshot.roster) {
+                  if (seen.has(p.id)) continue;
+                  const partner = isFixedPartner && p.partnerId ? byId.get(p.partnerId) : undefined;
+                  const members = partner ? [p, partner] : [p];
+                  members.forEach((m) => seen.add(m.id));
+                  rows.push({ key: p.id, label: partner ? `${p.name} & ${partner.name}` : p.name, members });
+                }
+                return rows.map(({ key, label, members }) => {
+                  const pair = members.length > 1;
+                  const neverPlayed = members.every((m) => m.matchesPlayed === 0);
+                  const out = members.filter((m) => m.status === "left");
+                  const allOut = out.length === members.length;
+                  return (
+                    <div key={key} className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-3 py-2">
+                      <span className="text-sm font-semibold text-ink truncate min-w-0">
+                        {label}
+                        {out.length > 0 && (
+                          <span className="ml-1.5 text-[10px] font-semibold rounded-full px-1.5 py-0.5 bg-surface-2 text-warm-gray border border-line">
+                            {!allOut ? `${out.map((m) => m.name).join(", ")} OUT` : neverPlayed ? "NOT HERE" : "LEFT"}
+                          </span>
+                        )}
+                      </span>
+                      {out.length > 0 ? (
+                        <button
+                          onClick={() => handleRestorePlayers(out.map((m) => m.id))}
+                          className="shrink-0 text-[11px] font-semibold text-ink-2"
+                        >
+                          {neverPlayed ? "They're here" : pair ? "Restore pair" : "Restore"}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleMarkLeftMany(members.map((m) => m.id))}
+                          className="shrink-0 text-[11px] font-semibold text-loss"
+                        >
+                          {neverPlayed ? "Not here yet" : pair ? "Pair left" : "Mark as left"}
+                        </button>
                       )}
-                    </span>
-                    {p.status === "left" ? (
-                      <button onClick={() => handleRestorePlayer(p.id)} className="shrink-0 text-[11px] font-semibold text-ink-2">
-                        {neverPlayed ? "They're here" : "Restore"}
-                      </button>
-                    ) : (
-                      <button onClick={() => handleMarkLeft(p.id)} className="shrink-0 text-[11px] font-semibold text-loss">
-                        {neverPlayed ? "Not here yet" : "Mark as left"}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+                    </div>
+                  );
+                });
+              })()}
             </div>
 
             {/* Pre-generated formats only. Americano and its relatives draw the

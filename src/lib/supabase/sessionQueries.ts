@@ -24,6 +24,9 @@ export interface HostLiveRosterEntry {
   teamSide: "A" | "B" | null;
   /** Fixed Partner only — "FirstName & FirstName" of this player's locked partner. Null otherwise. */
   pairLabel: string | null;
+  /** Fixed Partner only — the partner's player id, so Manage can list and
+   *  mark a PAIR, not one half of it. Null otherwise. */
+  partnerId: string | null;
   /** Games this player has actually been on court for. Distinguishes someone
    *  who hasn't arrived from someone who played and went home — the same
    *  `left` status covers both, and the host needs to see which. */
@@ -143,6 +146,7 @@ export async function getHostLiveSnapshot(sessionId: string): Promise<HostLiveSn
   // batch stage.
   const isFixedPartner = session.fixed_partner_style !== null || session.format === "fixed_partner";
   const pairLabelByPlayerId = new Map<string, string>();
+  const partnerByPlayerId = new Map<string, string>();
   if (isFixedPartner) {
     let pairs: { player_a_id: string; player_b_id: string }[] = [];
     if (useLocal && local) {
@@ -161,6 +165,8 @@ export async function getHostLiveSnapshot(sessionId: string): Promise<HostLiveSn
       const label = `${nameA} & ${nameB}`;
       pairLabelByPlayerId.set(p.player_a_id, label);
       pairLabelByPlayerId.set(p.player_b_id, label);
+      partnerByPlayerId.set(p.player_a_id, p.player_b_id);
+      partnerByPlayerId.set(p.player_b_id, p.player_a_id);
     }
   }
 
@@ -171,6 +177,7 @@ export async function getHostLiveSnapshot(sessionId: string): Promise<HostLiveSn
     status: p.status,
     teamSide: p.team_side,
     pairLabel: pairLabelByPlayerId.get(p.id) ?? null,
+    partnerId: partnerByPlayerId.get(p.id) ?? null,
     matchesPlayed: p.matches_played ?? 0,
   }));
 

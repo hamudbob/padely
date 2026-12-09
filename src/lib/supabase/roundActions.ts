@@ -207,6 +207,13 @@ export async function generateNextRound(
   // never re-formed here; pairId is the REAL pairs.id (not the tempId-space
   // key sessionActions.ts uses before persistence).
   const pairs: Pair[] = pairRows.map((p) => ({ pairId: p.id, playerA: p.player_a_id, playerB: p.player_b_id }));
+  // Who may be DRAWN: pairs with both players still in. `pairs` (everyone)
+  // still reads the history and the standings — a pair that went home keeps
+  // its games and points. Before Dec 2026 the draw got `pairs` too, so in a
+  // Fixed Partner session a player marked as left (or not here yet) was put
+  // straight back on court by Next Round, Refresh and Randomize.
+  const activeIdSet = new Set(activePlayerIds);
+  const drawPairs: Pair[] = pairs.filter((p) => activeIdSet.has(p.playerA) && activeIdSet.has(p.playerB));
 
   const rounds = roundRows;
   const firstRoundRedraw = rounds.length === 0 && opts.firstRound === true;
@@ -509,7 +516,7 @@ export async function generateNextRound(
     // own, so it takes priority over the normal per-format dispatch below.
     session.fixed_partner_style === "round_robin"
       ? generateFixedPartnerRound({
-          pairs,
+          pairs: drawPairs,
           statsById: pairStatsById,
           courtsAvailable: availableCourts.length,
           history: pairHistory,
@@ -517,7 +524,7 @@ export async function generateNextRound(
         })
       : session.fixed_partner_style === "rank_based"
         ? generateFixedPartnerRankedRound({
-            pairs,
+            pairs: drawPairs,
             statsById: pairStatsById,
             courtsAvailable: availableCourts.length,
             standings: pairStandingsLookup,
@@ -530,7 +537,7 @@ export async function generateNextRound(
           // as round-robin, matching the original (only) behavior that format ever had.
           session.format === "fixed_partner"
           ? generateFixedPartnerRound({
-              pairs,
+              pairs: drawPairs,
               statsById: pairStatsById,
               courtsAvailable: availableCourts.length,
               history: pairHistory,
