@@ -28,4 +28,11 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  # Newer Xcode refuses a deployment target of 13.0, which every Capacitor 6
+  # plugin still declares. Build them all for 15.0, the same as the app.
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    end
+  end
 end
